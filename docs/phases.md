@@ -38,3 +38,49 @@
 - `cloudops-local-deploy` job working
 - `cloudops-local-down` job working
 - Both pulling from GitHub via SSH
+
+---
+
+## Git Tag Naming Convention
+
+Each phase completion is marked with an annotated git tag. Tags follow the pattern: `component-description` using lowercase and hyphens.
+
+| Phase | Tag Name | Description |
+|-------|----------|-------------|
+| 1-2 | `local-stack-dockerfile` | Local dev environment with Docker Compose |
+| 3 | `terraform-vpc-eks` | AWS VPC and EKS cluster provisioned |
+| 4 | `ansible-nodes-configured` | EKS worker nodes hardened and configured |
+| 5 | `terraform-rds-ecr` | RDS MySQL and ECR repository provisioned |
+| 6 | `helm-k8s-packaged` | Helm chart created and deployable |
+| 7 | `cicd-eks-ready` | Jenkins app pipeline deploying to EKS |
+| 8 | `cicd-terraform-infra` | Jenkins terraform pipeline with approval gate |
+| 9 | `monitoring-observability-alerting` | Grafana dashboards and CloudWatch alarms |
+| 10 | `aws-cost-scripts` | Status, stop, and nuke scripts working |
+| 11 | `production-ready-complete` | Full project complete with documentation |
+
+### Creating a Tag
+
+```bash
+# Create annotated tag
+git tag -a <tag-name> -m "Phase X complete: <description>"
+
+# Push tag to remote
+git push origin <tag-name>
+```
+
+### Example
+
+```bash
+git tag -a local-stack-dockerfile -m "Phases 1-2 complete: Local dev environment with Docker Compose stack"
+git push origin local-stack-dockerfile
+```
+
+### Listing Tags
+
+```bash
+# List all tags
+git tag -l
+
+# Show tag details
+git show <tag-name>
+```
