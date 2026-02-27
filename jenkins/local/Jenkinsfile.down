@@ -1,0 +1,61 @@
+pipeline {
+    agent any
+
+    environment {
+        PROJECT_DIR = '/home/enrique/PROJECTS/cloudops-platform'
+        REPO_URL = 'https://github.com/elpendex123/cloudops-platform.git'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo "Checking out source code..."
+                git branch: 'master', url: "${REPO_URL}"
+            }
+        }
+
+        stage('Stop Services') {
+            steps {
+                echo "Stopping all services..."
+                dir("${PROJECT_DIR}") {
+                    sh 'docker-compose down --remove-orphans'
+                }
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                echo "Verifying services are stopped..."
+                sh '''
+                    RUNNING=$(docker ps --filter "name=cloudops" --format "{{.Names}}" | wc -l)
+                    if [ "$RUNNING" -eq 0 ]; then
+                        echo "All cloudops containers stopped"
+                    else
+                        echo "Warning: $RUNNING containers still running"
+                        docker ps --filter "name=cloudops"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '''
+===========================================
+  LOCAL ENVIRONMENT STOPPED
+===========================================
+  All services have been shut down.
+  Data volumes are preserved.
+
+  To remove volumes as well, run:
+  docker-compose down -v
+===========================================
+            '''
+        }
+        failure {
+            echo "Failed to stop services! Check logs above."
+        }
+    }
+}

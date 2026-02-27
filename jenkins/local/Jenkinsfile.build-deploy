@@ -1,0 +1,99 @@
+pipeline {
+    agent any
+
+    environment {
+        PROJECT_DIR = '/home/enrique/PROJECTS/cloudops-platform'
+        REPO_URL = 'https://github.com/elpendex123/cloudops-platform.git'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo "Checking out source code..."
+                git branch: 'master', url: "${REPO_URL}"
+            }
+        }
+
+        stage('Build & Deploy') {
+            steps {
+                echo "Building and deploying with Docker Compose..."
+                dir("${PROJECT_DIR}") {
+                    sh 'docker-compose down --remove-orphans || true'
+                    sh 'docker-compose up -d --build'
+                }
+            }
+        }
+
+        stage('Wait for Services') {
+            steps {
+                echo "Waiting for services to be healthy..."
+                dir("${PROJECT_DIR}") {
+                    sh '''
+                        echo "Waiting for MySQL to be healthy..."
+                        for i in $(seq 1 30); do
+                            if docker exec cloudops-mysql mysqladmin ping -h localhost --silent 2>/dev/null; then
+                                echo "MySQL is healthy"
+                                break
+                            fi
+                            echo "Attempt $i/30 - waiting..."
+                            sleep 2
+                        done
+                    '''
+                }
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                echo "Verifying application health..."
+                sh '''
+                    for i in $(seq 1 30); do
+                        if curl -sf http://localhost:8081/actuator/health > /dev/null 2>&1; then
+                            echo "Application is healthy!"
+                            curl -s http://localhost:8081/actuator/health | head -c 200
+                            exit 0
+                        fi
+                        echo "Attempt $i/30 - waiting for app..."
+                        sleep 2
+                    done
+                    echo "Health check failed!"
+                    exit 1
+                '''
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                echo "Running smoke tests..."
+                sh '''
+                    echo "Testing /tasks endpoint..."
+                    TASK_COUNT=$(curl -sf http://localhost:8081/tasks | jq 'length')
+                    echo "Found $TASK_COUNT tasks"
+
+                    if [ "$TASK_COUNT" -eq 100 ]; then
+                        echo "Smoke test passed: 100 tasks loaded"
+                    else
+                        echo "Warning: Expected 100 tasks, found $TASK_COUNT"
+                    fi
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '''
+===========================================
+  LOCAL DEPLOYMENT SUCCESSFUL
+===========================================
+  App:        http://localhost:8081
+  Prometheus: http://localhost:9090
+  Grafana:    http://localhost:3000
+===========================================
+            '''
+        }
+        failure {
+            echo "Deployment failed! Check logs above."
+        }
+    }
+}
